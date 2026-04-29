@@ -46,17 +46,28 @@ async function loadDashboard() {
     showLoading('stats-loading');
     
     try {
+        console.log('Loading dashboard data...');
         const response = await fetch('/api/data');
         const data = await response.json();
         stockData = data;
         
+        console.log('Data loaded:', data.data ? data.data.length : 0, 'data points');
+        if (data.data && data.data.length > 0) {
+            console.log('First data point:', data.data[0]);
+            console.log('Volume data sample:', data.data.slice(0, 5).map(d => d.volume));
+        }
+        
         updateStatistics(data.statistics, data.data);
         
-        const summaryResponse = await fetch('/api/summary');
-        const summary = await summaryResponse.json();
-        updateSummaryStats(summary);
-        
         createCharts(data.data);
+        
+        try {
+            const summaryResponse = await fetch('/api/summary');
+            const summary = await summaryResponse.json();
+            updateSummaryStats(summary);
+        } catch (summaryError) {
+            console.error('Error loading summary:', summaryError);
+        }
         
     } catch (error) {
         console.error('Error loading dashboard:', error);
@@ -554,142 +565,223 @@ function updateChartType(chartType) {
     createCharts(stockData.data, chartType);
 }
 
+function sampleData(data, maxPoints = 500) {
+    if (data.length <= maxPoints) {
+        return data;
+    }
+    const step = Math.floor(data.length / maxPoints);
+    const sampled = [];
+    for (let i = 0; i < data.length; i += step) {
+        sampled.push(data[i]);
+    }
+    if (sampled[sampled.length - 1] !== data[data.length - 1]) {
+        sampled.push(data[data.length - 1]);
+    }
+    console.log('Sampled data from', data.length, 'to', sampled.length, 'points');
+    return sampled;
+}
+
 function createCharts(data, chartTypeOverride) {
+    console.log('createCharts called, data length:', data ? data.length : 0);
+    
+    const sampledData = sampleData(data, 500);
+    console.log('Using sampled data length:', sampledData.length);
+    
     const selectedChartType = chartTypeOverride || document.getElementById('chart-type').value || 'line';
+    console.log('Selected chart type:', selectedChartType);
     
-    const ctx1 = document.getElementById('priceChart').getContext('2d');
-    if (priceChart) priceChart.destroy();
+    const priceCanvas = document.getElementById('priceChart');
+    const volumeCanvas = document.getElementById('volumeChart');
+    const changeCanvas = document.getElementById('changeChart');
     
-    const labels = data.map(d => d.timestamp);
-    const closeData = data.map(d => d.close);
-    const highData = data.map(d => d.high);
-    const lowData = data.map(d => d.low);
-    const openData = data.map(d => d.open);
+    console.log('priceCanvas:', priceCanvas);
+    console.log('volumeCanvas:', volumeCanvas);
+    console.log('changeCanvas:', changeCanvas);
     
-    let chartConfig = {
-        type: selectedChartType === 'area' ? 'line' : selectedChartType,
-        data: {
-            labels: labels,
-            datasets: []
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: {
-                title: { display: false }
+    if (!priceCanvas) {
+        console.error('priceChart canvas not found!');
+        return;
+    }
+    if (!volumeCanvas) {
+        console.error('volumeChart canvas not found!');
+    }
+    if (!changeCanvas) {
+        console.error('changeChart canvas not found!');
+    }
+    
+    const labels = sampledData.map(d => d.timestamp);
+    const closeData = sampledData.map(d => d.close);
+    const highData = sampledData.map(d => d.high);
+    const lowData = sampledData.map(d => d.low);
+    const openData = sampledData.map(d => d.open);
+    const volumeData = sampledData.map(d => d.volume);
+    
+    console.log('Volume data sample:', volumeData.slice(0, 10));
+    console.log('Volume data sum:', volumeData.reduce((a, b) => a + b, 0));
+    
+    try {
+        const ctx1 = priceCanvas.getContext('2d');
+        if (priceChart) priceChart.destroy();
+        
+        let chartConfig = {
+            type: selectedChartType === 'area' ? 'line' : selectedChartType,
+            data: {
+                labels: labels,
+                datasets: []
             },
-            scales: {
-                x: {
-                    ticks: { maxTicksLimit: 10 },
-                    grid: { display: false }
+            options: {
+                responsive: true,
+                maintainAspectRatio: true,
+                aspectRatio: 2,
+                plugins: {
+                    title: { display: false },
+                    legend: { display: true, position: 'top' }
                 },
-                y: {
-                    title: { display: true, text: '价格 ($)' }
+                scales: {
+                    x: {
+                        ticks: { maxTicksLimit: 10 },
+                        grid: { display: false }
+                    },
+                    y: {
+                        title: { display: true, text: '价格 ($)' }
+                    }
                 }
             }
+        };
+        
+        if (selectedChartType === 'line') {
+            chartConfig.data.datasets = [
+                {
+                    label: '收盘价',
+                    data: closeData,
+                    borderColor: '#007bff',
+                    backgroundColor: 'rgba(0, 123, 255, 0.1)',
+                    fill: false,
+                    tension: 0.1,
+                    pointRadius: 0
+                }
+            ];
+        } else if (selectedChartType === 'area') {
+            chartConfig.data.datasets = [
+                {
+                    label: '收盘价',
+                    data: closeData,
+                    borderColor: '#007bff',
+                    backgroundColor: 'rgba(0, 123, 255, 0.3)',
+                    fill: true,
+                    tension: 0.1,
+                    pointRadius: 0
+                }
+            ];
+        } else if (selectedChartType === 'candlestick') {
+            chartConfig.type = 'bar';
+            chartConfig.data.datasets = [
+                {
+                    label: 'K线图 (OHLC)',
+                    data: closeData,
+                    backgroundColor: closeData.map((c, i) => c >= openData[i] ? 'rgba(40, 167, 69, 0.7)' : 'rgba(220, 53, 69, 0.7)'),
+                    borderColor: closeData.map((c, i) => c >= openData[i] ? '#28a745' : '#dc3545'),
+                    borderWidth: 1
+                }
+            ];
         }
-    };
-    
-    if (selectedChartType === 'line') {
-        chartConfig.data.datasets = [
-            {
-                label: '收盘价',
-                data: closeData,
-                borderColor: '#007bff',
-                backgroundColor: 'rgba(0, 123, 255, 0.1)',
-                fill: false,
-                tension: 0.1,
-                pointRadius: 0
-            }
-        ];
-    } else if (selectedChartType === 'area') {
-        chartConfig.data.datasets = [
-            {
-                label: '收盘价',
-                data: closeData,
-                borderColor: '#007bff',
-                backgroundColor: 'rgba(0, 123, 255, 0.3)',
-                fill: true,
-                tension: 0.1,
-                pointRadius: 0
-            }
-        ];
-    } else if (selectedChartType === 'candlestick') {
-        chartConfig.type = 'bar';
-        chartConfig.data.datasets = [
-            {
-                label: 'K线图 (OHLC)',
-                data: closeData,
-                backgroundColor: closeData.map((c, i) => c >= openData[i] ? 'rgba(40, 167, 69, 0.7)' : 'rgba(220, 53, 69, 0.7)'),
-                borderColor: closeData.map((c, i) => c >= openData[i] ? '#28a745' : '#dc3545'),
-                borderWidth: 1
-            }
-        ];
+        
+        priceChart = new Chart(ctx1, chartConfig);
+        console.log('Price chart created successfully');
+    } catch (error) {
+        console.error('Error creating price chart:', error);
     }
     
-    priceChart = new Chart(ctx1, chartConfig);
-    
-    const ctx2 = document.getElementById('volumeChart').getContext('2d');
-    if (volumeChart) volumeChart.destroy();
-    
-    volumeChart = new Chart(ctx2, {
-        type: 'bar',
-        data: {
-            labels: labels,
-            datasets: [{
-                label: '成交量',
-                data: data.map(d => d.volume),
-                backgroundColor: 'rgba(255, 193, 7, 0.7)',
-                borderColor: '#ffc107',
-                borderWidth: 1
-            }]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            scales: {
-                x: { ticks: { maxTicksLimit: 8 }, grid: { display: false } },
-                y: { title: { display: true, text: '成交量' } }
-            }
+    try {
+        if (volumeCanvas) {
+            const ctx2 = volumeCanvas.getContext('2d');
+            if (volumeChart) volumeChart.destroy();
+            
+            console.log('Creating volume chart with data:', volumeData.length, 'points');
+            
+            volumeChart = new Chart(ctx2, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: '成交量',
+                        data: volumeData,
+                        backgroundColor: 'rgba(255, 193, 7, 0.7)',
+                        borderColor: '#ffc107',
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: true,
+                    aspectRatio: 1.5,
+                    plugins: {
+                        legend: { display: true, position: 'top' }
+                    },
+                    scales: {
+                        x: { ticks: { maxTicksLimit: 8 }, grid: { display: false } },
+                        y: { 
+                            title: { display: true, text: '成交量' },
+                            beginAtZero: true
+                        }
+                    }
+                }
+            });
+            console.log('Volume chart created successfully');
         }
-    });
-    
-    const ctx3 = document.getElementById('changeChart').getContext('2d');
-    if (changeChart) changeChart.destroy();
-    
-    const changes = [];
-    for (let i = 1; i < data.length; i++) {
-        changes.push(data[i].close - data[i-1].close);
+    } catch (error) {
+        console.error('Error creating volume chart:', error);
     }
     
-    const bins = {};
-    changes.forEach(c => {
-        const bin = Math.round(c * 10000) / 10000;
-        bins[bin] = (bins[bin] || 0) + 1;
-    });
-    
-    const sortedBins = Object.keys(bins).sort((a, b) => parseFloat(a) - parseFloat(b));
-    
-    changeChart = new Chart(ctx3, {
-        type: 'bar',
-        data: {
-            labels: sortedBins,
-            datasets: [{
-                label: '频次',
-                data: sortedBins.map(b => bins[b]),
-                backgroundColor: 'rgba(108, 117, 125, 0.7)',
-                borderColor: '#6c757d'
-            }]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            scales: {
-                x: { title: { display: true, text: '价格变化' } },
-                y: { title: { display: true, text: '频次' } }
+    try {
+        if (changeCanvas) {
+            const ctx3 = changeCanvas.getContext('2d');
+            if (changeChart) changeChart.destroy();
+            
+            const changes = [];
+            for (let i = 1; i < data.length; i++) {
+                changes.push(data[i].close - data[i-1].close);
             }
+            
+            const bins = {};
+            changes.forEach(c => {
+                const bin = Math.round(c * 10000) / 10000;
+                bins[bin] = (bins[bin] || 0) + 1;
+            });
+            
+            const sortedBins = Object.keys(bins).sort((a, b) => parseFloat(a) - parseFloat(b));
+            
+            console.log('Change chart bins:', sortedBins.length, 'bins');
+            
+            changeChart = new Chart(ctx3, {
+                type: 'bar',
+                data: {
+                    labels: sortedBins,
+                    datasets: [{
+                        label: '频次',
+                        data: sortedBins.map(b => bins[b]),
+                        backgroundColor: 'rgba(108, 117, 125, 0.7)',
+                        borderColor: '#6c757d'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: true,
+                    aspectRatio: 1.5,
+                    plugins: {
+                        legend: { display: true, position: 'top' }
+                    },
+                    scales: {
+                        x: { title: { display: true, text: '价格变化' } },
+                        y: { title: { display: true, text: '频次' }, beginAtZero: true }
+                    }
+                }
+            });
+            console.log('Change chart created successfully');
         }
-    });
+    } catch (error) {
+        console.error('Error creating change chart:', error);
+    }
 }
 
 function createChartsWithIndicators() {

@@ -30,11 +30,22 @@
         .chart-container {
             position: relative;
             height: 400px;
+            width: 100%;
             margin-bottom: 30px;
+        }
+        .chart-container.small-chart {
+            height: 250px;
+            margin-bottom: 0;
         }
         .card {
             margin-bottom: 20px;
             box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        .card-body {
+            padding: 15px;
+        }
+        .card-body.has-chart {
+            min-height: 280px;
         }
         .stat-card {
             text-align: center;
@@ -183,7 +194,7 @@
                         <div class="card-header">
                             <h5>价格走势图</h5>
                         </div>
-                        <div class="card-body">
+                        <div class="card-body has-chart">
                             <div class="chart-container">
                                 <canvas id="priceChart"></canvas>
                             </div>
@@ -196,8 +207,8 @@
                                 <div class="card-header">
                                     <h5>成交量</h5>
                                 </div>
-                                <div class="card-body">
-                                    <div class="chart-container" style="height: 250px;">
+                                <div class="card-body has-chart">
+                                    <div class="chart-container small-chart">
                                         <canvas id="volumeChart"></canvas>
                                     </div>
                                 </div>
@@ -208,8 +219,8 @@
                                 <div class="card-header">
                                     <h5>价格变化分布</h5>
                                 </div>
-                                <div class="card-body">
-                                    <div class="chart-container" style="height: 250px;">
+                                <div class="card-body has-chart">
+                                    <div class="chart-container small-chart">
                                         <canvas id="changeChart"></canvas>
                                     </div>
                                 </div>
