@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>股票数据分析系统</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body {
+            background-color: #f8f9fa;
+        }
+        .sidebar {
+            background-color: #343a40;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .sidebar .nav-link {
+            color: #ffffff;
+            padding: 12px 15px;
+            margin: 5px 0;
+            border-radius: 5px;
+        }
+        .sidebar .nav-link:hover,
+        .sidebar .nav-link.active {
+            background-color: #007bff;
+            color: #ffffff;
+        }
+        .chart-container {
+            position: relative;
+            height: 400px;
+            width: 100%;
+            margin-bottom: 30px;
+        }
+        .chart-container.small-chart {
+            height: 250px;
+            margin-bottom: 0;
+        }
+        .card {
+            margin-bottom: 20px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        .card-body {
+            padding: 15px;
+        }
+        .card-body.has-chart {
+            min-height: 280px;
+        }
+        .stat-card {
+            text-align: center;
+            padding: 20px;
+        }
+        .stat-value {
+            font-size: 28px;
+            font-weight: bold;
+        }
+        .stat-positive {
+            color: #28a745;
+        }
+        .stat-negative {
+            color: #dc3545;
+        }
+        .loading {
+            display: none;
+            text-align: center;
+            padding: 20px;
+        }
+        .tab-content {
+            padding: 20px 0;
+        }
+        .nav-tabs .nav-link {
+            cursor: pointer;
+        }
+        .signal-buy {
+            color: #28a745;
+            font-weight: bold;
+        }
+        .signal-sell {
+            color: #dc3545;
+            font-weight: bold;
+        }
+        .control-panel {
+            background-color: #ffffff;
+            padding: 20px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+    </style>
+</head>
+<body>
+    <div class="container-fluid">
+        <div class="row">
+            <div class="col-md-2 sidebar">
+                <h3 class="text-white mb-4">📈 股票分析</h3>
+                <nav class="nav flex-column">
+                    <a class="nav-link active" href="#" data-page="dashboard">
+                        📊 仪表盘
+                    </a>
+                    <a class="nav-link" href="#" data-page="indicators">
+                        📈 技术指标
+                    </a>
+                    <a class="nav-link" href="#" data-page="prediction">
+                        🔮 预测分析
+                    </a>
+                    <a class="nav-link" href="#" data-page="report">
+                        📄 报告生成
+                    </a>
+                </nav>
+                <hr class="bg-white">
+                <div class="text-white">
+                    <small>股票: AAPL</small><br>
+                    <small>日期: 2015-08-03</small>
+                </div>
+            </div>
+            
+            <div class="col-md-10 p-4">
+                <div id="page-dashboard" class="page-content">
+                    <h2 class="mb-4">📊 数据仪表盘</h2>
+                    
+                    <div class="control-panel">
+                        <div class="row">
+                            <div class="col-md-3">
+                                <label class="form-label">股票代码</label>
+                                <select id="stock-select" class="form-select">
+                                    <option value="AAPL">AAPL (苹果)</option>
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">图表类型</label>
+                                <select id="chart-type" class="form-select">
+                                    <option value="line">折线图</option>
+                                    <option value="candlestick">K线图</option>
+                                    <option value="area">面积图</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">显示指标</label>
+                                <div class="form-check form-check-inline">
+                                    <input class="form-check-input" type="checkbox" id="show-ma5" checked>
+                                    <label class="form-check-label" for="show-ma5">MA5</label>
+                                </div>
+                                <div class="form-check form-check-inline">
+                                    <input class="form-check-input" type="checkbox" id="show-ma10">
+                                    <label class="form-check-label" for="show-ma10">MA10</label>
+                                </div>
+                                <div class="form-check form-check-inline">
+                                    <input class="form-check-input" type="checkbox" id="show-ma20" checked>
+                                    <label class="form-check-label" for="show-ma20">MA20</label>
+                                </div>
+                            </div>
+                            <div class="col-md-2 d-flex align-items-end">
+                                <button id="refresh-btn" class="btn btn-primary w-100">
+                                    🔄 刷新数据
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div id="stats-loading" class="loading">
+                        <div class="spinner-border text-primary" role="status"></div>
+                        <p>加载统计数据...</p>
+                    </div>
+                    
+                    <div id="stats-row" class="row">
+                        <div class="col-md-3">
+                            <div class="card stat-card">
+                                <h6 class="text-muted">最新价格</h6>
+                                <div class="stat-value" id="stat-price">$0.00</div>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="card stat-card">
+                                <h6 class="text-muted">价格变化</h6>
+                                <div class="stat-value" id="stat-change">$0.00</div>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="card stat-card">
+                                <h6 class="text-muted">涨跌幅</h6>
+                                <div class="stat-value" id="stat-change-pct">0.00%</div>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="card stat-card">
+                                <h6 class="text-muted">成交量</h6>
+                                <div class="stat-value" id="stat-volume">0</div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="card">
+                        <div class="card-header">
+                            <h5>价格走势图</h5>
+                        </div>
+                        <div class="card-body has-chart">
+                            <div class="chart-container">
+                                <canvas id="priceChart"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="card">
+                                <div class="card-header">
+                                    <h5>成交量</h5>
+                                </div>
+                                <div class="card-body has-chart">
+                                    <div class="chart-container small-chart">
+                                        <canvas id="volumeChart"></canvas>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="card">
+                                <div class="card-header">
+                                    <h5>价格变化分布</h5>
+                                </div>
+                                <div class="card-body has-chart">
+                                    <div class="chart-container small-chart">
+                                        <canvas id="changeChart"></canvas>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div id="page-indicators" class="page-content" style="display: none;">
+                    <h2 class="mb-4">📈 技术指标分析</h2>
+                    
+                    <ul class="nav nav-tabs mb-4" id="indicatorTabs">
+                        <li class="nav-item">
+                            <a class="nav-link active" data-bs-toggle="tab" href="#tab-ma">移动平均线 (MA)</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" data-bs-toggle="tab" href="#tab-rsi">RSI 指标</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" data-bs-toggle="tab" href="#tab-macd">MACD 指标</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" data-bs-toggle="tab" href="#tab-bollinger">布林带</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" data-bs-toggle="tab" href="#tab-signals">买卖信号</a>
+                        </li>
+                    </ul>
+                    
+                    <div class="tab-content">
+                        <div class="tab-pane fade show active" id="tab-ma">
+                            <div class="card">
+                                <div class="card-body">
+                                    <div class="chart-container">
+                                        <canvas id="maChart"></canvas>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="tab-pane fade" id="tab-rsi">
+                            <div class="card">
+                                <div class="card-body">
+                                    <div class="chart-container">
+                                        <canvas id="rsiChart"></canvas>
+                                    </div>
+                                    <div class="row mt-3">
+                                        <div class="col-md-4">
+                                            <div class="alert alert-info">
+                                                <strong>RSI 说明:</strong><br>
+                                                - RSI > 70: 超买区域，可能卖出<br>
+                                                - RSI < 30: 超卖区域，可能买入
+                                            </div>
+                                        </div>
+                                        <div class="col-md-4">
+                                            <div class="stat-card">
+                                                <h6 class="text-muted">当前 RSI</h6>
+                                                <div class="stat-value" id="current-rsi">-</div>
+                                            </div>
+                                        </div>
+                                        <div class="col-md-4">
+                                            <div class="stat-card">
+                                                <h6 class="text-muted">RSI 信号</h6>
+                                                <div class="stat-value" id="rsi-signal">-</div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="tab-pane fade" id="tab-macd">
+                            <div class="card">
+                                <div class="card-body">
+                                    <div class="chart-container">
+                                        <canvas id="macdChart"></canvas>
+                                    </div>
+                                    <div class="row mt-3">
+                                        <div class="col-md-4">
+                                            <div class="alert alert-info">
+                                                <strong>MACD 说明:</strong><br>
+                                                - MACD 上穿信号线: 金叉，买入信号<br>
+                                                - MACD 下穿信号线: 死叉，卖出信号
+                                            </div>
+                                        </div>
+                                        <div class="col-md-4">
+                                            <div class="stat-card">
+                                                <h6 class="text-muted">MACD 值</h6>
+                                                <div class="stat-value" id="current-macd">-</div>
+                                            </div>
+                                        </div>
+                                        <div class="col-md-4">
+                                            <div class="stat-card">
+                                                <h6 class="text-muted">MACD 信号</h6>
+                                                <div class="stat-value" id="macd-signal">-</div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="tab-pane fade" id="tab-bollinger">
+                            <div class="card">
+                                <div class="card-body">
+                                    <div class="chart-container">
+                                        <canvas id="bollingerChart"></canvas>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="tab-pane fade" id="tab-signals">
+                            <div class="card">
+                                <div class="card-body">
+                                    <h5 class="mb-3">价格走势图 (含买卖信号)</h5>
+                                    <div class="chart-container">
+                                        <canvas id="signalsChart"></canvas>
+                                    </div>
+                                    <div class="row mt-4">
+                                        <div class="col-md-6">
+                                            <h5>买入信号</h5>
+                                            <table class="table table-sm table-success" id="buy-signals-table">
+                                                <thead>
+                                                    <tr><th>时间</th><th>价格</th></tr>
+                                                </thead>
+                                                <tbody></tbody>
+                                            </table>
+                                        </div>
+                                        <div class="col-md-6">
+                                            <h5>卖出信号</h5>
+                                            <table class="table table-sm table-danger" id="sell-signals-table">
+                                                <thead>
+                                                    <tr><th>时间</th><th>价格</th></tr>
+                                                </thead>
+                                                <tbody></tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div id="page-prediction" class="page-content" style="display: none;">
+                    <h2 class="mb-4">🔮 预测分析</h2>
+                    
+                    <div class="control-panel">
+                        <div class="row">
+                            <div class="col-md-4">
+                                <label class="form-label">预测步数</label>
+                                <select id="prediction-steps" class="form-select">
+                                    <option value="10">10 步</option>
+                                    <option value="30">30 步</option>
+                                    <option value="50" selected>50 步</option>
+                                    <option value="100">100 步</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4 d-flex align-items-end">
+                                <button id="run-prediction" class="btn btn-primary w-100">
+                                    🔮 运行预测
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div id="prediction-loading" class="loading">
+                        <div class="spinner-border text-primary" role="status"></div>
+                        <p>正在训练模型并进行预测...</p>
+                    </div>
+                    
+                    <div id="prediction-results" style="display: none;">
+                        <div class="row">
+                            <div class="col-md-4">
+                                <div class="card stat-card">
+                                    <h6 class="text-muted">训练集 R²</h6>
+                                    <div class="stat-value" id="train-score">0.00</div>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="card stat-card">
+                                    <h6 class="text-muted">测试集 R²</h6>
+                                    <div class="stat-value" id="test-score">0.00</div>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="card stat-card">
+                                    <h6 class="text-muted">下一步预测</h6>
+                                    <div class="stat-value" id="next-prediction">$0.00</div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="card">
+                            <div class="card-header">
+                                <h5>历史数据与预测对比</h5>
+                            </div>
+                            <div class="card-body">
+                                <div class="chart-container">
+                                    <canvas id="predictionChart"></canvas>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="card">
+                            <div class="card-header">
+                                <h5>未来价格预测</h5>
+                            </div>
+                            <div class="card-body">
+                                <div class="chart-container">
+                                    <canvas id="futurePredictionChart"></canvas>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div id="page-report" class="page-content" style="display: none;">
+                    <h2 class="mb-4">📄 报告生成</h2>
+                    
+                    <div class="card">
+                        <div class="card-body">
+                            <h5 class="mb-3">报告配置</h5>
+                            <div class="row">
+                                <div class="col-md-3">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" id="report-stats" checked>
+                                        <label class="form-check-label" for="report-stats">
+                                            统计数据
+                                        </label>
+                                    </div>
+                                </div>
+                                <div class="col-md-3">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" id="report-indicators" checked>
+                                        <label class="form-check-label" for="report-indicators">
+                                            技术指标
+                                        </label>
+                                    </div>
+                                </div>
+                                <div class="col-md-3">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" id="report-prediction" checked>
+                                        <label class="form-check-label" for="report-prediction">
+                                            预测分析
+                                        </label>
+                                    </div>
+                                </div>
+                                <div class="col-md-3">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" id="report-charts" checked>
+                                        <label class="form-check-label" for="report-charts">
+                                            图表
+                                        </label>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <hr>
+                            
+                            <button id="generate-report" class="btn btn-success btn-lg">
+                                📄 生成 PDF 报告
+                            </button>
+                            
+                            <div id="report-loading" class="loading mt-3">
+                                <div class="spinner-border text-success" role="status"></div>
+                                <p>正在生成报告...</p>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="card mt-4">
+                        <div class="card-body">
+                            <h5 class="mb-3">报告预览</h5>
+                            <div id="report-preview" class="border p-4 bg-white">
+                                <h3>股票数据分析报告</h3>
+                                <p><strong>股票代码:</strong> AAPL</p>
+                                <p><strong>报告日期:</strong> <span id="report-date"></span></p>
+                                <hr>
+                                <h4>1. 概览</h4>
+                                <p>本报告包含了 AAPL 股票在 2015年8月3日的详细分析。</p>
+                                
+                                <h4>2. 统计数据</h4>
+                                <div id="preview-stats"></div>
+                                
+                                <h4>3. 技术指标</h4>
+                                <div id="preview-indicators"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="/static/js/app.js"></script>
+</body>
+</html>

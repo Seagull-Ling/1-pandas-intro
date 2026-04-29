@@ -3,3 +3,6 @@ scipy
 matplotlib
 pandas 
 cairocffi
+flask
+scikit-learn
+reportlab
