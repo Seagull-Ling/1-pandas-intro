@@ -13,9 +13,13 @@ document.addEventListener('DOMContentLoaded', function() {
     document.getElementById('run-prediction').addEventListener('click', runPrediction);
     document.getElementById('generate-report').addEventListener('click', generateReport);
     
-    document.getElementById('show-ma5').addEventListener('change', updatePriceChart);
-    document.getElementById('show-ma10').addEventListener('change', updatePriceChart);
-    document.getElementById('show-ma20').addEventListener('change', updatePriceChart);
+    document.getElementById('show-ma5').addEventListener('change', updatePriceChartWithIndicators);
+    document.getElementById('show-ma10').addEventListener('change', updatePriceChartWithIndicators);
+    document.getElementById('show-ma20').addEventListener('change', updatePriceChartWithIndicators);
+    
+    document.getElementById('chart-type').addEventListener('change', function() {
+        updateChartType(this.value);
+    });
 });
 
 function setupNavigation() {
@@ -99,130 +103,6 @@ function updateSummaryStats(summary) {
         macdSignal.textContent = summary.technical_signals.macd_crossover || '-';
         macdSignal.className = `stat-value ${summary.technical_signals.macd_crossover === 'Bullish' ? 'stat-positive' : summary.technical_signals.macd_crossover === 'Bearish' ? 'stat-negative' : ''}`;
     }
-}
-
-function createCharts(data) {
-    const ctx1 = document.getElementById('priceChart').getContext('2d');
-    if (priceChart) priceChart.destroy();
-    
-    const labels = data.map(d => d.timestamp);
-    const closeData = data.map(d => d.close);
-    const highData = data.map(d => d.high);
-    const lowData = data.map(d => d.low);
-    
-    priceChart = new Chart(ctx1, {
-        type: 'line',
-        data: {
-            labels: labels,
-            datasets: [
-                {
-                    label: '收盘价',
-                    data: closeData,
-                    borderColor: '#007bff',
-                    backgroundColor: 'rgba(0, 123, 255, 0.1)',
-                    fill: true,
-                    tension: 0.1,
-                    pointRadius: 0
-                },
-                {
-                    label: '最高价',
-                    data: highData,
-                    borderColor: '#28a745',
-                    borderWidth: 1,
-                    pointRadius: 0,
-                    fill: false,
-                    hidden: true
-                },
-                {
-                    label: '最低价',
-                    data: lowData,
-                    borderColor: '#dc3545',
-                    borderWidth: 1,
-                    pointRadius: 0,
-                    fill: false,
-                    hidden: true
-                }
-            ]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: {
-                title: { display: false }
-            },
-            scales: {
-                x: {
-                    ticks: { maxTicksLimit: 10 },
-                    grid: { display: false }
-                },
-                y: {
-                    title: { display: true, text: '价格 ($)' }
-                }
-            }
-        }
-    });
-    
-    const ctx2 = document.getElementById('volumeChart').getContext('2d');
-    if (volumeChart) volumeChart.destroy();
-    
-    volumeChart = new Chart(ctx2, {
-        type: 'bar',
-        data: {
-            labels: labels,
-            datasets: [{
-                label: '成交量',
-                data: data.map(d => d.volume),
-                backgroundColor: 'rgba(255, 193, 7, 0.7)',
-                borderColor: '#ffc107',
-                borderWidth: 1
-            }]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            scales: {
-                x: { ticks: { maxTicksLimit: 8 }, grid: { display: false } },
-                y: { title: { display: true, text: '成交量' } }
-            }
-        }
-    });
-    
-    const ctx3 = document.getElementById('changeChart').getContext('2d');
-    if (changeChart) changeChart.destroy();
-    
-    const changes = [];
-    for (let i = 1; i < data.length; i++) {
-        changes.push(data[i].close - data[i-1].close);
-    }
-    
-    const bins = {};
-    changes.forEach(c => {
-        const bin = Math.round(c * 10000) / 10000;
-        bins[bin] = (bins[bin] || 0) + 1;
-    });
-    
-    const sortedBins = Object.keys(bins).sort((a, b) => parseFloat(a) - parseFloat(b));
-    
-    changeChart = new Chart(ctx3, {
-        type: 'bar',
-        data: {
-            labels: sortedBins,
-            datasets: [{
-                label: '频次',
-                data: sortedBins.map(b => bins[b]),
-                backgroundColor: 'rgba(108, 117, 125, 0.7)',
-                borderColor: '#6c757d'
-            }]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            scales: {
-                x: { title: { display: true, text: '价格变化' } },
-                y: { title: { display: true, text: '频次' } }
-            }
-        }
-    });
 }
 
 async function loadIndicators() {
@@ -333,28 +213,6 @@ function createIndicatorCharts(data) {
                     title: { display: true, text: 'RSI' },
                     min: 0,
                     max: 100
-                }
-            },
-            plugins: {
-                annotation: {
-                    annotations: {
-                        line1: {
-                            type: 'line',
-                            yMin: 70,
-                            yMax: 70,
-                            borderColor: '#dc3545',
-                            borderWidth: 2,
-                            borderDash: [5, 5]
-                        },
-                        line2: {
-                            type: 'line',
-                            yMin: 30,
-                            yMax: 30,
-                            borderColor: '#28a745',
-                            borderWidth: 2,
-                            borderDash: [5, 5]
-                        }
-                    }
                 }
             }
         }
@@ -678,14 +536,272 @@ async function loadReportPreview() {
     }
 }
 
-function updatePriceChart() {
-    if (!priceChart || !indicatorData) return;
+function updatePriceChartWithIndicators() {
+    if (!stockData || !stockData.data) return;
     
-    const datasets = priceChart.data.datasets;
+    if (indicatorData) {
+        createChartsWithIndicators();
+    } else {
+        loadIndicators().then(() => {
+            createChartsWithIndicators();
+        });
+    }
+}
+
+function updateChartType(chartType) {
+    if (!stockData || !stockData.data) return;
     
-    datasets[0].hidden = false;
+    createCharts(stockData.data, chartType);
+}
+
+function createCharts(data, chartTypeOverride) {
+    const selectedChartType = chartTypeOverride || document.getElementById('chart-type').value || 'line';
     
-    loadIndicators();
+    const ctx1 = document.getElementById('priceChart').getContext('2d');
+    if (priceChart) priceChart.destroy();
+    
+    const labels = data.map(d => d.timestamp);
+    const closeData = data.map(d => d.close);
+    const highData = data.map(d => d.high);
+    const lowData = data.map(d => d.low);
+    const openData = data.map(d => d.open);
+    
+    let chartConfig = {
+        type: selectedChartType === 'area' ? 'line' : selectedChartType,
+        data: {
+            labels: labels,
+            datasets: []
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                title: { display: false }
+            },
+            scales: {
+                x: {
+                    ticks: { maxTicksLimit: 10 },
+                    grid: { display: false }
+                },
+                y: {
+                    title: { display: true, text: '价格 ($)' }
+                }
+            }
+        }
+    };
+    
+    if (selectedChartType === 'line') {
+        chartConfig.data.datasets = [
+            {
+                label: '收盘价',
+                data: closeData,
+                borderColor: '#007bff',
+                backgroundColor: 'rgba(0, 123, 255, 0.1)',
+                fill: false,
+                tension: 0.1,
+                pointRadius: 0
+            }
+        ];
+    } else if (selectedChartType === 'area') {
+        chartConfig.data.datasets = [
+            {
+                label: '收盘价',
+                data: closeData,
+                borderColor: '#007bff',
+                backgroundColor: 'rgba(0, 123, 255, 0.3)',
+                fill: true,
+                tension: 0.1,
+                pointRadius: 0
+            }
+        ];
+    } else if (selectedChartType === 'candlestick') {
+        chartConfig.type = 'bar';
+        chartConfig.data.datasets = [
+            {
+                label: 'K线图 (OHLC)',
+                data: closeData,
+                backgroundColor: closeData.map((c, i) => c >= openData[i] ? 'rgba(40, 167, 69, 0.7)' : 'rgba(220, 53, 69, 0.7)'),
+                borderColor: closeData.map((c, i) => c >= openData[i] ? '#28a745' : '#dc3545'),
+                borderWidth: 1
+            }
+        ];
+    }
+    
+    priceChart = new Chart(ctx1, chartConfig);
+    
+    const ctx2 = document.getElementById('volumeChart').getContext('2d');
+    if (volumeChart) volumeChart.destroy();
+    
+    volumeChart = new Chart(ctx2, {
+        type: 'bar',
+        data: {
+            labels: labels,
+            datasets: [{
+                label: '成交量',
+                data: data.map(d => d.volume),
+                backgroundColor: 'rgba(255, 193, 7, 0.7)',
+                borderColor: '#ffc107',
+                borderWidth: 1
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                x: { ticks: { maxTicksLimit: 8 }, grid: { display: false } },
+                y: { title: { display: true, text: '成交量' } }
+            }
+        }
+    });
+    
+    const ctx3 = document.getElementById('changeChart').getContext('2d');
+    if (changeChart) changeChart.destroy();
+    
+    const changes = [];
+    for (let i = 1; i < data.length; i++) {
+        changes.push(data[i].close - data[i-1].close);
+    }
+    
+    const bins = {};
+    changes.forEach(c => {
+        const bin = Math.round(c * 10000) / 10000;
+        bins[bin] = (bins[bin] || 0) + 1;
+    });
+    
+    const sortedBins = Object.keys(bins).sort((a, b) => parseFloat(a) - parseFloat(b));
+    
+    changeChart = new Chart(ctx3, {
+        type: 'bar',
+        data: {
+            labels: sortedBins,
+            datasets: [{
+                label: '频次',
+                data: sortedBins.map(b => bins[b]),
+                backgroundColor: 'rgba(108, 117, 125, 0.7)',
+                borderColor: '#6c757d'
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                x: { title: { display: true, text: '价格变化' } },
+                y: { title: { display: true, text: '频次' } }
+            }
+        }
+    });
+}
+
+function createChartsWithIndicators() {
+    if (!indicatorData || !stockData || !stockData.data) return;
+    
+    const priceData = indicatorData.price_with_ma;
+    const labels = priceData.map(d => d.timestamp);
+    const closeData = priceData.map(d => d.close);
+    
+    const showMA5 = document.getElementById('show-ma5').checked;
+    const showMA10 = document.getElementById('show-ma10').checked;
+    const showMA20 = document.getElementById('show-ma20').checked;
+    
+    const ctx1 = document.getElementById('priceChart').getContext('2d');
+    if (priceChart) priceChart.destroy();
+    
+    const datasets = [
+        {
+            label: '收盘价',
+            data: closeData,
+            borderColor: '#007bff',
+            backgroundColor: 'rgba(0, 123, 255, 0.1)',
+            fill: false,
+            tension: 0.1,
+            pointRadius: 0
+        }
+    ];
+    
+    if (showMA5 && priceData.some(d => d.ma_5 !== undefined)) {
+        datasets.push({
+            label: 'MA 5',
+            data: priceData.map(d => d.ma_5),
+            borderColor: '#ffc107',
+            borderWidth: 2,
+            pointRadius: 0,
+            fill: false
+        });
+    }
+    
+    if (showMA10 && priceData.some(d => d.ma_10 !== undefined)) {
+        datasets.push({
+            label: 'MA 10',
+            data: priceData.map(d => d.ma_10),
+            borderColor: '#28a745',
+            borderWidth: 2,
+            pointRadius: 0,
+            fill: false
+        });
+    }
+    
+    if (showMA20 && priceData.some(d => d.ma_20 !== undefined)) {
+        datasets.push({
+            label: 'MA 20',
+            data: priceData.map(d => d.ma_20),
+            borderColor: '#dc3545',
+            borderWidth: 2,
+            pointRadius: 0,
+            fill: false
+        });
+    }
+    
+    priceChart = new Chart(ctx1, {
+        type: 'line',
+        data: {
+            labels: labels,
+            datasets: datasets
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                title: { display: false }
+            },
+            scales: {
+                x: {
+                    ticks: { maxTicksLimit: 10 },
+                    grid: { display: false }
+                },
+                y: {
+                    title: { display: true, text: '价格 ($)' }
+                }
+            }
+        }
+    });
+    
+    const ctx2 = document.getElementById('volumeChart').getContext('2d');
+    if (volumeChart) volumeChart.destroy();
+    
+    volumeChart = new Chart(ctx2, {
+        type: 'bar',
+        data: {
+            labels: labels,
+            datasets: [{
+                label: '成交量',
+                data: priceData.map(d => {
+                    const original = stockData.data.find(s => s.timestamp === d.timestamp);
+                    return original ? original.volume : 0;
+                }),
+                backgroundColor: 'rgba(255, 193, 7, 0.7)',
+                borderColor: '#ffc107',
+                borderWidth: 1
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                x: { ticks: { maxTicksLimit: 8 }, grid: { display: false } },
+                y: { title: { display: true, text: '成交量' } }
+            }
+        }
+    });
 }
 
 function showLoading(id) {
